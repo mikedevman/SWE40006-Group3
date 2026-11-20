@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# Script: deploy-staging.sh
+# Purpose: Deploys container image to Staging EC2 and triggers validation
+# ==============================================================================
+
+set -euo pipefail
+
+STAGING_IP="${1:?Error: Staging IP required as argument 1}"
+IMAGE_URI="${2:?Error: Image URI required as argument 2}"
+SSH_KEY="${3:?Error: Path to SSH private key required as argument 3}"
+AWS_REGION="${4:-ap-southeast-1}"
+CONTAINER_NAME="md-converter-staging"
+APP_PORT="${5:-3000}"
+
+echo "======================================================================"
+echo " Deploying to Staging Server: ${STAGING_IP}"
+echo " Image: ${IMAGE_URI}"
+echo "======================================================================"
+
+SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -i ${SSH_KEY}"
+
+echo "1. Connecting to Staging host to pull image and launch container..."
+ssh ${SSH_OPTS} "ubuntu@${STAGING_IP}" "
+    set -e
+    echo 'Logging into Amazon ECR on Staging...'
+    aws ecr get-login-password --region ${AWS_REGION} | docker login --username AWS --password-stdin $(echo ${IMAGE_URI} | cut -d'/' -f1)
+    
+    echo 'Pulling new container image: ${IMAGE_URI}...'
+    docker pull ${IMAGE_URI}
+    
+    echo 'Stopping older container instance if running...'
+    docker stop ${CONTAINER_NAME} 2>/dev/null || true
+    docker rm ${CONTAINER_NAME} 2>/dev/null || true
+    
+    echo 'Launching newly built container...'
+    docker run -d \
+        --name ${CONTAINER_NAME} \
+        --restart unless-stopped \
+        -p ${APP_PORT}:${APP_PORT} \
+        -e PORT=${APP_PORT} \
+        -e NODE_ENV=staging \
+        ${IMAGE_URI}
+        
+    echo 'Awaiting container warmup...'
+    sleep 5
+"
+
+echo "2. Copying and executing automated verification suite on Staging..."
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+scp ${SSH_OPTS} "${SCRIPT_DIR}/test-staging.sh" "ubuntu@${STAGING_IP}:/tmp/test-staging.sh"
+ssh ${SSH_OPTS} "ubuntu@${STAGING_IP}" "chmod +x /tmp/test-staging.sh && /tmp/test-staging.sh localhost ${APP_PORT}"
+
+echo "======================================================================"
+echo " Staging deployment and automated verification verified successfully!"
+echo "======================================================================"
