@@ -9,7 +9,7 @@ pipeline {
         ECR_REGISTRY       = '410244642609.dkr.ecr.ap-southeast-2.amazonaws.com'
 
         // Direct AWS Infrastructure Parameters
-        STAGING_IP         = '13.239.0.132'
+        STAGING_IP         = '3.105.241.112'
         PROD_IP            = '54.252.2.139'
         ALB_ARN            = 'arn:aws:elasticloadbalancing:ap-southeast-2:410244642609:loadbalancer/app/markflow-prod-alb/ab98cca300dff538'
         TG_BLUE_ARN        = 'arn:aws:elasticloadbalancing:ap-southeast-2:410244642609:targetgroup/markflow-prod-tg-blue/1fa4ed63c4763efc'
