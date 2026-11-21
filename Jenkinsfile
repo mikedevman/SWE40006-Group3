@@ -74,11 +74,11 @@ pipeline {
             steps {
                 echo "Deploying to Staging EC2 host (${STAGING_IP}) on port 3000..."
                 withCredentials([sshUserPrivateKey(credentialsId: env.SSH_KEY_CRED_ID, keyFileVariable: 'SSH_KEY')]) {
-                    sh """
-                        sed -i 's/\\r\$//' scripts/*.sh
+                    sh '''
+                        sed -i 's/\r$//' scripts/*.sh
                         chmod +x scripts/*.sh
-                        ./scripts/deploy-staging.sh "${STAGING_IP}" "${env.IMAGE_TAG}" "${SSH_KEY}" "${AWS_REGION}" "3000"
-                    """
+                        ./scripts/deploy-staging.sh "$STAGING_IP" "$IMAGE_TAG" "$SSH_KEY" "$AWS_REGION" "3000"
+                    '''
                 }
             }
         }
@@ -87,18 +87,18 @@ pipeline {
             steps {
                 echo "Performing Zero-Downtime Blue-Green rollout on markflow-prod (${PROD_IP})..."
                 withCredentials([sshUserPrivateKey(credentialsId: env.SSH_KEY_CRED_ID, keyFileVariable: 'SSH_KEY')]) {
-                    sh """
-                        sed -i 's/\\r\$//' scripts/*.sh
+                    sh '''
+                        sed -i 's/\r$//' scripts/*.sh
                         chmod +x scripts/*.sh
                         ./scripts/deploy-blue-green.sh \
-                            "${env.IMAGE_TAG}" \
-                            "${ALB_ARN}" \
-                            "${TG_BLUE_ARN}" \
-                            "${TG_GREEN_ARN}" \
-                            "${PROD_IP}" \
-                            "${SSH_KEY}" \
-                            "${AWS_REGION}"
-                    """
+                            "$IMAGE_TAG" \
+                            "$ALB_ARN" \
+                            "$TG_BLUE_ARN" \
+                            "$TG_GREEN_ARN" \
+                            "$PROD_IP" \
+                            "$SSH_KEY" \
+                            "$AWS_REGION"
+                    '''
                 }
             }
         }

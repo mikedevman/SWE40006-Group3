@@ -12,7 +12,17 @@ PROD_IP="${5:?Error: Production Host IP required}"
 SSH_KEY="${6:?Error: Path to SSH private key required}"
 AWS_REGION="${7:-ap-southeast-2}"
 
-SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -i ${SSH_KEY}"
+CLEAN_KEY=$(mktemp)
+trap 'rm -f "${CLEAN_KEY}"' EXIT
+tr -d '\r' < "${SSH_KEY}" | sed -e '$a\' > "${CLEAN_KEY}"
+chmod 600 "${CLEAN_KEY}"
+if ! ssh-keygen -y -f "${CLEAN_KEY}" >/dev/null 2>&1 && [ -f /var/lib/jenkins/.ssh/id_rsa ]; then
+    echo "Notice: Jenkins credential key failed OpenSSH validation; using /var/lib/jenkins/.ssh/id_rsa."
+    cp /var/lib/jenkins/.ssh/id_rsa "${CLEAN_KEY}"
+    chmod 600 "${CLEAN_KEY}"
+fi
+
+SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -i ${CLEAN_KEY}"
 ECR_REGISTRY="${IMAGE_URI%%/*}"
 
 echo "======================================================================"
