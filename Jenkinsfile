@@ -48,11 +48,9 @@ pipeline {
 
         stage('Docker Build (Layer Cached)') {
             steps {
-                echo "Building Docker container with layer caching..."
+                echo "Building Docker container with local layer caching..."
                 sh """
-                    aws ecr get-login-password --region ${AWS_REGION} | docker login --username AWS --password-stdin ${ECR_REGISTRY} || true
-                    docker pull ${env.IMAGE_LATEST} || true
-                    docker build --cache-from ${env.IMAGE_LATEST} -t ${env.IMAGE_TAG} -t ${env.IMAGE_LATEST} .
+                    docker build -t ${env.IMAGE_TAG} -t ${env.IMAGE_LATEST} .
                 """
             }
         }
@@ -65,7 +63,6 @@ pipeline {
                     aws ecr get-login-password --region ${AWS_REGION} | docker login --username AWS --password-stdin ${ECR_REGISTRY}
                     docker push ${env.IMAGE_TAG}
                     docker push ${env.IMAGE_LATEST}
-                    docker image prune -f || true
                 """
             }
         }
