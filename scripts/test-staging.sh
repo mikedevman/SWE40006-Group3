@@ -37,7 +37,7 @@ PAYLOAD='{
   "markdown": "# Automated Pipeline Verification\n\nThis PDF confirms deterministic compilation within the CI/CD pipeline.\n\n* **Unit:** SWE40006 Software Deployment and Evolution\n* **Group:** Hanoi-Group-3\n* **Status:** Verified Pass"
 }'
 
-RESPONSE_CODE=$(curl -s -w "%{http_code}" -X POST "${BASE_URL}/convert" \
+RESPONSE_CODE=$(curl -s -w "%{http_code}" -X POST "${BASE_URL}/api/convert" \
     -H "Content-Type: application/json" \
     -d "${PAYLOAD}" \
     --output "${TMP_OUTPUT_PDF}" || echo "000")
