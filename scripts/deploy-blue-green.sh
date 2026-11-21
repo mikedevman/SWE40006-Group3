@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Script: deploy-blue-green.sh (Adapted for single-host ports 3001 & 3002)
+# Script: deploy-blue-green.sh (Single-Host Container Blue-Green on Ports 3001/3002)
 # ==============================================================================
 set -euo pipefail
 
 IMAGE_URI="${1:?Error: Image URI required}"
-LISTENER_ARN="${2:?Error: ALB Listener ARN required}"
+ALB_OR_LISTENER_ARN="${2:?Error: ALB ARN or Listener ARN required}"
 TG_BLUE_ARN="${3:?Error: Blue Target Group ARN required}"
 TG_GREEN_ARN="${4:?Error: Green Target Group ARN required}"
 PROD_IP="${5:?Error: Production Host IP required}"
@@ -20,7 +20,21 @@ echo " Production Host: ${PROD_IP}"
 echo " Image: ${IMAGE_URI}"
 echo "======================================================================"
 
-# 1. Determine currently active target group on the ALB
+# 1. Resolve Listener ARN if Load Balancer ARN was provided
+if [[ "${ALB_OR_LISTENER_ARN}" == *":loadbalancer/"* ]]; then
+    echo "Resolving Listener ARN from Load Balancer..."
+    LISTENER_ARN=$(aws elbv2 describe-listeners \
+        --region "${AWS_REGION}" \
+        --load-balancer-arn "${ALB_OR_LISTENER_ARN}" \
+        --query 'Listeners[0].ListenerArn' \
+        --output text)
+    echo "Resolved Listener ARN: ${LISTENER_ARN}"
+else
+    LISTENER_ARN="${ALB_OR_LISTENER_ARN}"
+fi
+
+# 2. Determine currently active target group on the ALB
+echo "Querying ALB routing status..."
 CURRENT_TG_ARN=$(aws elbv2 describe-listeners \
     --region "${AWS_REGION}" \
     --listener-arns "${LISTENER_ARN}" \
@@ -43,20 +57,20 @@ else
     CONTAINER_NAME="md-converter-blue"
 fi
 
-echo "Currently Active: ${ACTIVE_COLOR} (Port ${ACTIVE_PORT})"
+echo "Currently Active on ALB: ${ACTIVE_COLOR} (Port ${ACTIVE_PORT})"
 echo "Deploying update to Standby: ${TARGET_COLOR} (Port ${TARGET_PORT})"
 
-# 2. Deploy update to the standby container on markflow-prod
-echo "Connecting to markflow-prod to update ${TARGET_COLOR} container..."
+# 3. Deploy update to the standby container on markflow-prod
+echo "Connecting to markflow-prod (${PROD_IP}) to launch ${CONTAINER_NAME}..."
 ssh ${SSH_OPTS} "ubuntu@${PROD_IP}" "
     set -e
-    echo 'Logging into Amazon ECR...'
+    echo 'Logging into Amazon ECR on production host...'
     aws ecr get-login-password --region ${AWS_REGION} | docker login --username AWS --password-stdin $(echo ${IMAGE_URI} | cut -d'/' -f1)
     
     echo 'Pulling updated image: ${IMAGE_URI}...'
     docker pull ${IMAGE_URI}
     
-    echo 'Replacing standby container: ${CONTAINER_NAME} on port ${TARGET_PORT}...'
+    echo 'Replacing standby container ${CONTAINER_NAME} on port ${TARGET_PORT}...'
     docker stop ${CONTAINER_NAME} 2>/dev/null || true
     docker rm ${CONTAINER_NAME} 2>/dev/null || true
     
@@ -69,21 +83,21 @@ ssh ${SSH_OPTS} "ubuntu@${PROD_IP}" "
         -e ENVIRONMENT_COLOR=${TARGET_COLOR} \
         ${IMAGE_URI}
         
-    echo 'Awaiting container warmup...'
+    echo 'Container started. Warming up...'
     sleep 5
 "
 
-# 3. Direct local health check on standby port
+# 4. Direct local health check on standby port
 echo "Verifying ${TARGET_COLOR} container responds on port ${TARGET_PORT}..."
 HEALTHY=false
-for i in {1..10}; do
+for i in {1..12}; do
     HTTP_CODE=$(ssh ${SSH_OPTS} "ubuntu@${PROD_IP}" "curl -s -o /dev/null -w '%{http_code}' http://localhost:${TARGET_PORT}/health || echo '000'")
     if [ "${HTTP_CODE}" == "200" ]; then
         echo "✅ ${TARGET_COLOR} container passed local health check (HTTP 200)."
         HEALTHY=true
         break
     fi
-    echo "Attempt ${i}/10: status ${HTTP_CODE}. Waiting 3s..."
+    echo "Attempt ${i}/12: status ${HTTP_CODE}. Waiting 3s..."
     sleep 3
 done
 
@@ -92,7 +106,7 @@ if [ "${HEALTHY}" != "true" ]; then
     exit 1
 fi
 
-# 4. ALB Target Group Health Check Polling
+# 5. ALB Target Group Health Check Polling
 echo "Waiting for AWS ALB to mark ${TARGET_COLOR} Target Group healthy..."
 ALB_HEALTHY=false
 for i in {1..15}; do
@@ -114,7 +128,7 @@ if [ "${ALB_HEALTHY}" != "true" ]; then
     exit 1
 fi
 
-# 5. Zero-downtime ALB Traffic Cutover
+# 6. Zero-downtime ALB Traffic Cutover
 echo "======================================================================"
 echo "⚡ SWAPPING ALB TRAFFIC: ${ACTIVE_COLOR} (Port ${ACTIVE_PORT}) ➔ ${TARGET_COLOR} (Port ${TARGET_PORT})"
 echo "======================================================================"
@@ -125,3 +139,6 @@ aws elbv2 modify-listener \
     --default-actions Type=forward,TargetGroupArn="${TARGET_TG_ARN}" > /dev/null
 
 echo "✅ ALB listener modified. Live traffic now routes to ${TARGET_COLOR} (Port ${TARGET_PORT}) with 0 downtime!"
+echo "======================================================================"
+echo "🎉 ZERO-DOWNTIME BLUE-GREEN DEPLOYMENT COMPLETED SUCCESSFULLY!"
+echo "======================================================================"

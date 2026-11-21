@@ -2,16 +2,18 @@ pipeline {
     agent any
 
     environment {
-        AWS_REGION         = 'ap-southeast-2'            // Your AWS region (Sydney)
-        SSH_KEY_CRED_ID    = 'ec2-ssh-key'               // Stored in Jenkins Credentials
+        AWS_REGION         = 'ap-southeast-2'
+        SSH_KEY_CRED_ID    = 'markflow-jenkins-ssh-key'   // Matches your credential in Jenkins
         PROJECT_NAME       = 'cloud-markdown-converter'
+        ACCOUNT_ID         = '410244642609'
+        ECR_REGISTRY       = '410244642609.dkr.ecr.ap-southeast-2.amazonaws.com'
 
-        // Server IPs and Target Group ARNs from your AWS Console
-        STAGING_IP         = credentials('staging-ip')
-        PROD_IP            = credentials('prod-ip')
-        ALB_LISTENER_ARN   = credentials('alb-listener-arn')
-        TG_BLUE_ARN        = credentials('tg-blue-arn')
-        TG_GREEN_ARN       = credentials('tg-green-arn')
+        // Direct AWS Infrastructure Parameters
+        STAGING_IP         = '13.239.0.132'
+        PROD_IP            = '54.252.2.139'
+        ALB_ARN            = 'arn:aws:elasticloadbalancing:ap-southeast-2:410244642609:loadbalancer/app/markflow-prod-alb/ab98cca300dff538'
+        TG_BLUE_ARN        = 'arn:aws:elasticloadbalancing:ap-southeast-2:410244642609:targetgroup/markflow-prod-tg-blue/1fa4ed63c4763efc'
+        TG_GREEN_ARN       = 'arn:aws:elasticloadbalancing:ap-southeast-2:410244642609:targetgroup/markflow-prod-tg-green/5cf82c4304d376ad'
     }
 
     options {
@@ -24,18 +26,19 @@ pipeline {
             steps {
                 script {
                     SHORT_COMMIT = sh(script: 'git rev-parse --short HEAD', returnStdout: true).trim()
-                    ACCOUNT_ID   = sh(script: 'aws sts get-caller-identity --query Account --output text', returnStdout: true).trim()
-                    ECR_REGISTRY = "${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
                     IMAGE_TAG    = "${ECR_REGISTRY}/${PROJECT_NAME}:${SHORT_COMMIT}"
                     IMAGE_LATEST = "${ECR_REGISTRY}/${PROJECT_NAME}:latest"
-                    echo "Release Image: ${IMAGE_TAG}"
+                    echo "====================================================="
+                    echo "Commit: ${SHORT_COMMIT}"
+                    echo "Target Image: ${IMAGE_TAG}"
+                    echo "====================================================="
                 }
             }
         }
 
         stage('Quality Gateways: Unit Tests') {
             steps {
-                echo "Executing unit tests in CloudMarkDownConverter/backend..."
+                echo "Executing backend unit tests..."
                 sh '''
                     cd CloudMarkDownConverter/backend
                     npm test
@@ -67,7 +70,7 @@ pipeline {
 
         stage('Deploy & Verify on Staging') {
             steps {
-                echo "Deploying to Staging EC2 host on port 3000..."
+                echo "Deploying to Staging EC2 host (${STAGING_IP}) on port 3000..."
                 withCredentials([sshUserPrivateKey(credentialsId: env.SSH_KEY_CRED_ID, keyFileVariable: 'SSH_KEY')]) {
                     sh """
                         chmod +x scripts/*.sh
@@ -79,13 +82,13 @@ pipeline {
 
         stage('Blue-Green Deploy to Production') {
             steps {
-                echo "Performing Zero-Downtime Blue-Green rollout on markflow-prod..."
+                echo "Performing Zero-Downtime Blue-Green rollout on markflow-prod (${PROD_IP})..."
                 withCredentials([sshUserPrivateKey(credentialsId: env.SSH_KEY_CRED_ID, keyFileVariable: 'SSH_KEY')]) {
                     sh """
                         chmod +x scripts/*.sh
                         ./scripts/deploy-blue-green.sh \
                             "${IMAGE_TAG}" \
-                            "${ALB_LISTENER_ARN}" \
+                            "${ALB_ARN}" \
                             "${TG_BLUE_ARN}" \
                             "${TG_GREEN_ARN}" \
                             "${PROD_IP}" \
@@ -99,7 +102,9 @@ pipeline {
 
     post {
         always {
-            sh "docker image prune -f || true"
+            node {
+                sh "docker image prune -f || true"
+            }
         }
     }
 }
