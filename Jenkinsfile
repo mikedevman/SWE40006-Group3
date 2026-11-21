@@ -64,6 +64,7 @@ pipeline {
                     aws ecr get-login-password --region ${AWS_REGION} | docker login --username AWS --password-stdin ${ECR_REGISTRY}
                     docker push ${IMAGE_TAG}
                     docker push ${IMAGE_LATEST}
+                    docker image prune -f || true
                 """
             }
         }
@@ -102,9 +103,7 @@ pipeline {
 
     post {
         always {
-            node {
-                sh "docker image prune -f || true"
-            }
+            echo "Build process completed."
         }
     }
 }
