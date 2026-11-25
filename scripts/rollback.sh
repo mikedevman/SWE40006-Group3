@@ -12,7 +12,7 @@ TG_GREEN_ARN="${3:?Error: Green Target Group ARN required as argument 3}"
 AWS_REGION="${4:-ap-southeast-1}"
 
 echo "======================================================================"
-echo " ⚠️ INITIATING EMERGENCY ALB ROLLBACK"
+echo " INITIATING EMERGENCY ALB ROLLBACK"
 echo "======================================================================"
 
 CURRENT_TG_ARN=$(aws elbv2 describe-listeners \
@@ -36,4 +36,4 @@ aws elbv2 modify-listener \
     --listener-arn "${LISTENER_ARN}" \
     --default-actions Type=forward,TargetGroupArn="${ROLLBACK_TG}" > /dev/null
 
-echo "✅ ROLLBACK COMPLETE! ALB now routing live traffic to ${TARGET_COLOR}."
+echo "ROLLBACK COMPLETE! ALB now routing live traffic to ${TARGET_COLOR}."

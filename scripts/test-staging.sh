@@ -20,10 +20,10 @@ echo "[1/3] Verifying /health endpoint..."
 HEALTH_HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" "${BASE_URL}/health" || echo "000")
 
 if [ "${HEALTH_HTTP_CODE}" -ne 200 ]; then
-    echo "❌ ERROR: Health check failed with HTTP status ${HEALTH_HTTP_CODE}!"
+    echo "ERROR: Health check failed with HTTP status ${HEALTH_HTTP_CODE}!"
     exit 1
 fi
-echo "✅ Health check passed (HTTP 200 OK)."
+echo "Health check passed (HTTP 200 OK)."
 
 # 2. Markdown compilation benchmark and output validation
 echo "[2/3] Dispatching sample Markdown payload for PDF compilation..."
@@ -48,7 +48,7 @@ DURATION=$((END_TIME - START_TIME))
 echo "Compilation completed in ${DURATION}s."
 
 if [ "${RESPONSE_CODE}" -ne 200 ]; then
-    echo "❌ ERROR: PDF compilation failed with HTTP status ${RESPONSE_CODE}!"
+    echo "ERROR: PDF compilation failed with HTTP status ${RESPONSE_CODE}!"
     rm -f "${TMP_OUTPUT_PDF}"
     exit 1
 fi
@@ -57,7 +57,7 @@ fi
 echo "[3/3] Validating PDF integrity, byte stream, and headers..."
 
 if [ ! -s "${TMP_OUTPUT_PDF}" ]; then
-    echo "❌ ERROR: Output PDF is empty (0 bytes)!"
+    echo "ERROR: Output PDF is empty (0 bytes)!"
     rm -f "${TMP_OUTPUT_PDF}"
     exit 1
 fi
@@ -68,21 +68,21 @@ echo "Generated PDF size: ${FILE_SIZE} bytes."
 # Verify standard PDF magic number (%PDF-)
 HEADER=$(head -c 5 "${TMP_OUTPUT_PDF}")
 if [ "${HEADER}" != "%PDF-" ]; then
-    echo "❌ ERROR: Generated file does not have valid PDF magic bytes header! (Got: '${HEADER}')"
+    echo "ERROR: Generated file does not have valid PDF magic bytes header! (Got: '${HEADER}')"
     rm -f "${TMP_OUTPUT_PDF}"
     exit 1
 fi
 
 # Validate benchmark: Duration must be within 8 seconds
 if [ "${DURATION}" -gt 8 ]; then
-    echo "⚠️ WARNING: Compilation took ${DURATION}s, exceeding target benchmark of 8s."
+    echo "WARNING: Compilation took ${DURATION}s, exceeding target benchmark of 8s."
 else
-    echo "✅ Performance within benchmark (${DURATION}s <= 8s)."
+    echo "Performance within benchmark (${DURATION}s <= 8s)."
 fi
 
 rm -f "${TMP_OUTPUT_PDF}"
 
 echo "======================================================================"
-echo "🎉 ALL STAGING INTEGRATION TESTS PASSED SUCCESSFULLY!"
+echo "ALL STAGING INTEGRATION TESTS PASSED SUCCESSFULLY!"
 echo "======================================================================"
 exit 0
