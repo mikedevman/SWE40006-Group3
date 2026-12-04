@@ -3,12 +3,11 @@ pipeline {
 
     environment {
         AWS_REGION         = 'ap-southeast-2'
-        SSH_KEY_CRED_ID    = 'markflow-jenkins-ssh-key'   // Matches your credential in Jenkins
+        SSH_KEY_CRED_ID    = 'markflow-jenkins-ssh-key'   
         PROJECT_NAME       = 'markflow'
         ACCOUNT_ID         = '410244642609'
         ECR_REGISTRY       = '410244642609.dkr.ecr.ap-southeast-2.amazonaws.com'
 
-        // Direct AWS Infrastructure Parameters
         STAGING_IP         = '3.105.241.112'
         PROD_IP            = '54.252.2.139'
         ALB_ARN            = 'arn:aws:elasticloadbalancing:ap-southeast-2:410244642609:loadbalancer/app/markflow-prod-alb/ab98cca300dff538'
@@ -108,7 +107,6 @@ pipeline {
     }
 }
 
-// hello world
 
 
 
